@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uptime Monitor</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f5f5f7;--mut:#6b7280;--up:#16a34a;--down:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#e8e8ea;--card:#1a1d24;--mut:#9aa0aa}}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:24px;max-width:900px;margin-inline:auto}
+h1{font-size:1.4rem}.card{background:var(--card);border-radius:12px;padding:16px;margin:12px 0;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.name{font-weight:600}.url{color:var(--mut);font-size:.85rem;word-break:break-all}
+.badge{padding:2px 10px;border-radius:99px;color:#fff;font-size:.8rem;font-weight:600}
+.up{background:var(--up)}.down{background:var(--down)}
+.stats{grid-column:1/-1;display:flex;gap:20px;flex-wrap:wrap;color:var(--mut);font-size:.85rem}
+.stats b{color:var(--fg)}svg{grid-column:1/-1;width:100%;height:40px}
+.foot{color:var(--mut);font-size:.8rem}
+</style></head><body>
+<h1>Uptime &amp; Performance Monitor</h1>
+<div id="root">Loading…</div>
+<p class="foot" id="foot"></p>
+<script>
+function spark(pts){
+  const v=pts.filter(p=>p.up&&p.latency_ms!=null).map(p=>p.latency_ms);
+  if(v.length<2)return'';
+  const max=Math.max(...v),min=Math.min(...v),r=(max-min)||1;
+  const d=v.map((y,i)=>`${(i/(v.length-1))*300},${36-((y-min)/r)*32}`).join(' ');
+  return `<svg viewBox="0 0 300 40" preserveAspectRatio="none"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${d}"/></svg>`;
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load(){
+  try{
+    const data=await (await fetch('/api/status')).json();
+    document.getElementById('root').innerHTML=data.map(s=>{
+      const up=s.last&&s.last.up;
+      const badge=s.last?`<span class="badge ${up?'up':'down'}">${up?'UP':'DOWN'}</span>`:'<span class="badge" style="background:#888">PENDING</span>';
+      const lat=s.last&&s.last.latency_ms!=null?s.last.latency_ms.toFixed(0)+' ms':'—';
+      return `<div class="card"><div><div class="name">${esc(s.name)}</div><div class="url">${esc(s.url)}</div></div>${badge}
+      <div class="stats"><span>Uptime 24h: <b>${s.uptime_pct??'—'}%</b></span><span>Latency: <b>${lat}</b></span>
+      <span>Avg: <b>${s.avg_latency_ms??'—'} ms</b></span><span>Max: <b>${s.max_latency_ms??'—'} ms</b></span>
+      ${s.last&&s.last.error?`<span>Error: <b>${esc(s.last.error)}</b></span>`:''}</div>${spark(s.spark)}</div>`;
+    }).join('');
+    document.getElementById('foot').textContent='Updated '+new Date().toLocaleTimeString()+' · auto-refresh 30s';
+  }catch(e){document.getElementById('root').textContent='Failed to load status.'}
+}
+load();setInterval(load,30000);
+</script></body></html>

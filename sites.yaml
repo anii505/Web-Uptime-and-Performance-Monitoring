@@ -1,0 +1,12 @@
+# Sites to monitor. Edit freely.
+interval_seconds: 60      # how often to check each site
+timeout_seconds: 10       # request timeout
+retention_days: 7         # how long to keep history
+sites:
+  - name: Google
+    url: https://www.google.com
+  - name: GitHub
+    url: https://github.com
+  - name: Example
+    url: https://example.com
+    expected_status: 200   # optional, default: any 2xx/3xx counts as up
