@@ -40,11 +40,22 @@ Environment variables:
 | `ALERT_WEBHOOK_URL` | Discord/Slack webhook for alerts | unset (no alerts) |
 | `DB_PATH` | SQLite file path | `monitor.db` |
 | `CONFIG_PATH` | Config file path | `sites.yaml` |
-| `ADMIN_TOKEN` | If set, adding/removing sites requires this token (the dashboard asks for it) | unset (open) |
-| `MAX_SITES` | Max number of monitored sites | `25` |
+| `ADMIN_TOKEN` | Turns on **public mode** (see below). Unset = everyone is admin (local use) | unset |
+| `MAX_PER_VISITOR` | Sites each visitor can add in public mode | `5` |
+| `VISITOR_SITE_DAYS` | Days before visitor-added sites are auto-removed | `7` |
+| `MAX_SITES` | Hard cap on total sites | `100` |
 | `ALLOW_PRIVATE_HOSTS` | Set to `1` to allow localhost/private IPs (self-hosted LAN use) | unset (blocked) |
 
-**Security:** if your dashboard is public, **set `ADMIN_TOKEN`**, otherwise anyone can add or remove sites. Private/internal addresses are blocked by default to prevent SSRF. On free hosts with ephemeral disks, sites added in the UI reset on restart; re-add them or put them in `sites.yaml`.
+### Public mode (sharing the dashboard)
+Set `ADMIN_TOKEN` (the included `render.yaml` does this for you) and anyone can use the dashboard **without the token**:
+- Visitors add their own sites; each visitor sees only the shared sites plus their own (tied to a browser cookie), and can remove only their own.
+- Visitor sites are limited per person and auto-removed after 7 days.
+- Shared sites come from `sites.yaml`, or the admin adds/removes them with the token:
+```bash
+curl -X POST https://<your-app>/api/sites -H "X-Admin-Token: $TOKEN" \
+  -H "Content-Type: application/json" -d '{"url":"https://example.com","name":"Example"}'
+```
+- Private/internal addresses are blocked to prevent SSRF. On free hosts with ephemeral disks, everything added in the UI resets on restart; keep important sites in `sites.yaml`.
 
 Discord: Channel settings → Integrations → Webhooks → copy URL. For Slack use an Incoming Webhook URL.
 

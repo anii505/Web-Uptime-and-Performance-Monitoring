@@ -5,17 +5,22 @@ import pytest
 
 def test_db_roundtrip():
     db.init()
-    db.insert("x", True, 200, 123.0, None)
-    db.insert("x", False, None, None, "boom")
-    s = db.summary("x")
+    sid = db.add_site("x", "https://x.test")
+    db.insert(sid, True, 200, 123.0, None)
+    db.insert(sid, False, None, None, "boom")
+    s = db.summary(sid)
     assert s["checks"] == 2 and s["uptime_pct"] == 50.0
-    assert db.last_state("x") is False
+    assert db.last_state(sid) is False
 
-def test_site_crud():
+def test_ownership_and_isolation():
     db.init()
-    assert db.add_site("a", "https://a.test") is True
-    assert db.add_site("a", "https://other.test") is False   # duplicate name
-    assert db.delete_site("a") is True and db.delete_site("a") is False
+    a = db.add_site("same", "https://s.test", owner="A")
+    b = db.add_site("same", "https://s.test", owner="B")      # same site, different visitor: allowed
+    assert a and b and a != b
+    assert db.add_site("same", "https://s.test", owner="A") is None   # duplicate for same owner
+    assert {s["id"] for s in db.list_sites("A")} >= {a} and b not in {s["id"] for s in db.list_sites("A")}
+    assert db.delete_site(a, owner="B") is False               # can't delete others' site
+    assert db.delete_site(a, owner="A") is True
 
 @pytest.mark.parametrize("bad", ["ftp://example.com", "http://127.0.0.1", "http://localhost:8000", "http://169.254.169.254"])
 def test_validate_blocks_bad_urls(bad):

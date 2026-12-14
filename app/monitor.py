@@ -19,6 +19,7 @@ def load_config():
 
 
 ALLOW_PRIVATE = os.getenv("ALLOW_PRIVATE_HOSTS") == "1"
+VISITOR_SITE_DAYS = int(os.getenv("VISITOR_SITE_DAYS", "7"))
 
 
 def validate_url(url: str) -> str:
@@ -66,8 +67,8 @@ async def send_alert(client: httpx.AsyncClient, text: str):
 async def run_once(client, sites):
     results = await asyncio.gather(*(check_site(client, s) for s in sites))
     for site, (up, code, latency, err) in zip(sites, results):
-        prev = await asyncio.to_thread(db.last_state, site["name"])
-        await asyncio.to_thread(db.insert, site["name"], up, code, latency, err)
+        prev = await asyncio.to_thread(db.last_state, site["id"])
+        await asyncio.to_thread(db.insert, site["id"], up, code, latency, err)
         if prev is not None and prev != up:
             msg = (f"🟢 {site['name']} is back UP ({latency:.0f} ms)" if up
                    else f"🔴 {site['name']} is DOWN — {err}")
@@ -90,9 +91,9 @@ async def loop():
         while True:
             started = time.monotonic()
             try:
-                await run_once(client, await asyncio.to_thread(db.list_sites))
+                await run_once(client, await asyncio.to_thread(db.list_sites, None, True))
                 if time.time() - last_prune > 3600:
-                    await asyncio.to_thread(db.prune, cfg["retention_days"])
+                    await asyncio.to_thread(db.prune, cfg["retention_days"], VISITOR_SITE_DAYS)
                     last_prune = time.time()
             except Exception:
                 log.exception("check cycle failed")
