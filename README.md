@@ -20,7 +20,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 Open http://localhost:8000
-live Link https://dashboard.render.com/web/srv-dcfngpl6e07s73ddqlbg/envs
+live Link https://uptime-monitor-by15.onrender.com/
 
 ## Configure
 Use the **Add site** form on the dashboard, or edit `sites.yaml` (used to seed the list on first run only; after that, sites live in the database):
