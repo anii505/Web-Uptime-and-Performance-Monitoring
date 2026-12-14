@@ -13,8 +13,21 @@ h1{font-size:1.4rem}.card{background:var(--card);border-radius:12px;padding:16px
 .stats{grid-column:1/-1;display:flex;gap:20px;flex-wrap:wrap;color:var(--mut);font-size:.85rem}
 .stats b{color:var(--fg)}svg{grid-column:1/-1;width:100%;height:40px}
 .foot{color:var(--mut);font-size:.8rem}
+form{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+input{padding:10px 12px;border-radius:8px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:.95rem}
+#url{flex:3;min-width:220px}#nm{flex:1;min-width:140px}
+button{padding:10px 18px;border:0;border-radius:8px;background:var(--up);color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.del{background:none;color:var(--mut);padding:0 6px;font-size:1.1rem;margin-left:8px}.del:hover{color:var(--down)}
+#msg{min-height:1.2em;font-size:.85rem;color:var(--down);margin:0}
 </style></head><body>
 <h1>Uptime &amp; Performance Monitor</h1>
+<form id="f">
+  <input id="url" placeholder="Website URL, e.g. example.com" required>
+  <input id="nm" placeholder="Name (optional)">
+  <button id="btn">Add site</button>
+</form>
+<p id="msg"></p>
 <div id="root">Loading…</div>
 <p class="foot" id="foot"></p>
 <script>
@@ -25,19 +38,48 @@ function spark(pts){
   const d=v.map((y,i)=>`${(i/(v.length-1))*300},${36-((y-min)/r)*32}`).join(' ');
   return `<svg viewBox="0 0 300 40" preserveAspectRatio="none"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${d}"/></svg>`;
 }
+let authRequired=false;
+fetch('/api/config').then(r=>r.json()).then(c=>authRequired=c.auth_required);
+function token(){
+  if(!authRequired)return{};
+  let t=sessionStorage.getItem('adminToken');
+  if(!t){t=prompt('Admin token:');if(!t)return null;sessionStorage.setItem('adminToken',t);}
+  return{'X-Admin-Token':t};
+}
+async function api(method,path,body){
+  const h=token();if(h===null)return;
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...h},body:body?JSON.stringify(body):undefined});
+  if(r.status===401)sessionStorage.removeItem('adminToken');
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.detail||('Error '+r.status));}
+}
+document.getElementById('f').onsubmit=async e=>{
+  e.preventDefault();const b=document.getElementById('btn'),m=document.getElementById('msg');
+  b.disabled=true;m.textContent='';
+  try{
+    await api('POST','/api/sites',{url:url.value,name:nm.value||null});
+    url.value='';nm.value='';setTimeout(load,1500);load();
+  }catch(err){m.textContent=err.message}
+  b.disabled=false;
+};
+async function removeSite(n){
+  if(!confirm('Stop monitoring "'+n+'" and delete its history?'))return;
+  try{await api('DELETE','/api/sites/'+encodeURIComponent(n));load();}
+  catch(err){document.getElementById('msg').textContent=err.message}
+}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function load(){
   try{
     const data=await (await fetch('/api/status')).json();
-    document.getElementById('root').innerHTML=data.map(s=>{
+    document.getElementById('root').innerHTML=data.length?data.map(s=>{
       const up=s.last&&s.last.up;
       const badge=s.last?`<span class="badge ${up?'up':'down'}">${up?'UP':'DOWN'}</span>`:'<span class="badge" style="background:#888">PENDING</span>';
       const lat=s.last&&s.last.latency_ms!=null?s.last.latency_ms.toFixed(0)+' ms':'—';
-      return `<div class="card"><div><div class="name">${esc(s.name)}</div><div class="url">${esc(s.url)}</div></div>${badge}
+      return `<div class="card"><div><div class="name">${esc(s.name)}<button class="del" title="Remove" data-n="${esc(s.name)}">✕</button></div><div class="url">${esc(s.url)}</div></div>${badge}
       <div class="stats"><span>Uptime 24h: <b>${s.uptime_pct??'—'}%</b></span><span>Latency: <b>${lat}</b></span>
       <span>Avg: <b>${s.avg_latency_ms??'—'} ms</b></span><span>Max: <b>${s.max_latency_ms??'—'} ms</b></span>
       ${s.last&&s.last.error?`<span>Error: <b>${esc(s.last.error)}</b></span>`:''}</div>${spark(s.spark)}</div>`;
-    }).join('');
+    }).join(''):'<p class="foot">No sites yet. Add one above.</p>';
+    document.querySelectorAll('.del').forEach(b=>b.onclick=()=>removeSite(b.dataset.n));
     document.getElementById('foot').textContent='Updated '+new Date().toLocaleTimeString()+' · auto-refresh 30s';
   }catch(e){document.getElementById('root').textContent='Failed to load status.'}
 }

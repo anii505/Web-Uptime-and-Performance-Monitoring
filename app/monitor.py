@@ -1,4 +1,5 @@
-import asyncio, os, time, logging
+import asyncio, ipaddress, os, socket, time, logging
+from urllib.parse import urlparse
 from pathlib import Path
 import httpx, yaml
 from . import db
@@ -15,6 +16,29 @@ def load_config():
     cfg.setdefault("retention_days", 7)
     cfg["sites"] = cfg.get("sites") or []
     return cfg
+
+
+ALLOW_PRIVATE = os.getenv("ALLOW_PRIVATE_HOSTS") == "1"
+
+
+def validate_url(url: str) -> str:
+    """Return a normalised URL or raise ValueError. Blocks private/internal hosts (SSRF)."""
+    url = url.strip()
+    if "://" not in url:
+        url = "https://" + url
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError("Enter a valid http(s) URL")
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or 443)
+    except socket.gaierror:
+        raise ValueError("Could not resolve that hostname")
+    if not ALLOW_PRIVATE:
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if not ip.is_global:
+                raise ValueError("Private or internal addresses are not allowed")
+    return url
 
 
 async def check_site(client: httpx.AsyncClient, site: dict):
@@ -39,15 +63,22 @@ async def send_alert(client: httpx.AsyncClient, text: str):
         log.warning("alert failed: %s", e)
 
 
-async def run_once(client, cfg):
-    results = await asyncio.gather(*(check_site(client, s) for s in cfg["sites"]))
-    for site, (up, code, latency, err) in zip(cfg["sites"], results):
+async def run_once(client, sites):
+    results = await asyncio.gather(*(check_site(client, s) for s in sites))
+    for site, (up, code, latency, err) in zip(sites, results):
         prev = await asyncio.to_thread(db.last_state, site["name"])
         await asyncio.to_thread(db.insert, site["name"], up, code, latency, err)
         if prev is not None and prev != up:
             msg = (f"🟢 {site['name']} is back UP ({latency:.0f} ms)" if up
                    else f"🔴 {site['name']} is DOWN — {err}")
             await send_alert(client, msg)
+
+
+async def check_now(site: dict):
+    """Run a single immediate check (used right after a site is added)."""
+    cfg = load_config()
+    async with httpx.AsyncClient(timeout=cfg["timeout_seconds"], headers={"User-Agent": "uptime-monitor/1.0"}) as client:
+        await run_once(client, [site])
 
 
 async def loop():
@@ -59,7 +90,7 @@ async def loop():
         while True:
             started = time.monotonic()
             try:
-                await run_once(client, cfg)
+                await run_once(client, await asyncio.to_thread(db.list_sites))
                 if time.time() - last_prune > 3600:
                     await asyncio.to_thread(db.prune, cfg["retention_days"])
                     last_prune = time.time()

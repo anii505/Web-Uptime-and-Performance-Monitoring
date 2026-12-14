@@ -4,6 +4,7 @@ A lightweight website uptime and response-time monitor in Python (FastAPI + SQLi
 Checks your sites on an interval, stores history, shows a live dashboard, and can send alerts to Discord/Slack when a site goes down or recovers.
 
 ## Features
+- **Add and remove sites right from the dashboard** (no redeploy or file edit needed)
 - Async checks (httpx) with configurable interval, timeout, expected status
 - Uptime %, current / average / max latency over 24h, latency sparkline
 - Dashboard at `/`, JSON API at `/api/status` and `/api/sites/{name}/history`
@@ -21,7 +22,7 @@ uvicorn app.main:app --reload
 Open http://localhost:8000
 
 ## Configure
-Edit `sites.yaml`:
+Use the **Add site** form on the dashboard, or edit `sites.yaml` (used to seed the list on first run only; after that, sites live in the database):
 ```yaml
 interval_seconds: 60
 timeout_seconds: 10
@@ -39,6 +40,11 @@ Environment variables:
 | `ALERT_WEBHOOK_URL` | Discord/Slack webhook for alerts | unset (no alerts) |
 | `DB_PATH` | SQLite file path | `monitor.db` |
 | `CONFIG_PATH` | Config file path | `sites.yaml` |
+| `ADMIN_TOKEN` | If set, adding/removing sites requires this token (the dashboard asks for it) | unset (open) |
+| `MAX_SITES` | Max number of monitored sites | `25` |
+| `ALLOW_PRIVATE_HOSTS` | Set to `1` to allow localhost/private IPs (self-hosted LAN use) | unset (blocked) |
+
+**Security:** if your dashboard is public, **set `ADMIN_TOKEN`**, otherwise anyone can add or remove sites. Private/internal addresses are blocked by default to prevent SSRF. On free hosts with ephemeral disks, sites added in the UI reset on restart; re-add them or put them in `sites.yaml`.
 
 Discord: Channel settings → Integrations → Webhooks → copy URL. For Slack use an Incoming Webhook URL.
 
