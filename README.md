@@ -7,19 +7,20 @@ Checks your sites on an interval, stores history, shows a live dashboard, and ca
 - **Add and remove sites right from the dashboard** (no redeploy or file edit needed)
 - Async checks (httpx) with configurable interval, timeout, expected status
 - Uptime %, current / average / max latency over 24h, latency sparkline
-- Dashboard at `/`, JSON API at `/api/status` and `/api/sites/{name}/history`
+- Dashboard at `/`, JSON API at `/api/status` and `/api/sites/{id}/history`
 - Down/recovery alerts via any JSON webhook (Discord, Slack)
 - SQLite storage with automatic pruning, Docker + Render ready
 
 ## Quick start
 ```bash
-git clone https://github.com/<you>/uptime-monitor.git
+git clone https://github.com/anii505/Web-Uptime-and-Performance-Monitoring.git
 cd uptime-monitor
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 Open http://localhost:8000
+live Link https://dashboard.render.com/web/srv-dcfngpl6e07s73ddqlbg/envs
 
 ## Configure
 Use the **Add site** form on the dashboard, or edit `sites.yaml` (used to seed the list on first run only; after that, sites live in the database):
@@ -57,7 +58,8 @@ curl -X POST https://<your-app>/api/sites -H "X-Admin-Token: $TOKEN" \
 ```
 - Private/internal addresses are blocked to prevent SSRF. On free hosts with ephemeral disks, everything added in the UI resets on restart; keep important sites in `sites.yaml`.
 
-Discord: Channel settings → Integrations → Webhooks → copy URL. For Slack use an Incoming Webhook URL.
+### Alerts
+Set `ALERT_WEBHOOK_URL` to get a message when a site goes down or recovers. Discord: Channel settings → Integrations → Webhooks → copy URL. For Slack use an Incoming Webhook URL.
 
 ## Run tests
 ```bash
@@ -71,7 +73,7 @@ pip install pytest && pytest
 ### Option 1: Render (easiest)
 1. Push this repo to GitHub.
 2. Render → **New → Blueprint** (or *Web Service*) → connect the repo. `render.yaml` sets everything up on the free plan.
-3. Add `ALERT_WEBHOOK_URL` in *Environment* (optional).
+3. `ADMIN_TOKEN` is generated automatically (find it under *Environment*); visitors don't need it. Add `ALERT_WEBHOOK_URL` there too if you want alerts (optional).
 
 Caveats: free services **sleep after ~15 min without traffic**, and the disk is **ephemeral** (history resets on restart/redeploy). Fix sleeping by pinging `https://<your-app>.onrender.com/health` every 5-10 min with a free pinger such as [cron-job.org](https://cron-job.org) or UptimeRobot.
 
